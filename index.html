@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEON RUSH // cyberpunk rhythm</title>
+  <style>
+    :root {
+      --cyan: #00f0ff;
+      --magenta: #ff00d4;
+      --gold: #ffd24a;
+      --violet: #8a2bff;
+      --bg: #04020a;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
+    body { font-family: 'Courier New', 'Lucida Console', monospace; color: #cfeaff; }
+    #app { position: fixed; inset: 0; }
+    canvas { display: block; }
+
+    /* ---------- generic UI layer ---------- */
+    .screen {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; z-index: 10;
+      opacity: 0; pointer-events: none;
+      transition: opacity .45s ease;
+    }
+    .screen.visible { opacity: 1; pointer-events: auto; }
+
+    .glow-title {
+      font-size: clamp(42px, 9vw, 110px);
+      font-weight: 900; letter-spacing: .14em;
+      color: #fff;
+      text-shadow:
+        0 0 6px var(--cyan), 0 0 18px var(--cyan), 0 0 42px var(--cyan),
+        0 0 80px var(--magenta);
+      animation: titlePulse 2.2s ease-in-out infinite;
+    }
+    .glow-title .alt { color: var(--magenta);
+      text-shadow: 0 0 6px var(--magenta), 0 0 18px var(--magenta), 0 0 46px var(--violet); }
+    @keyframes titlePulse {
+      0%, 100% { transform: scale(1); filter: brightness(1); }
+      50% { transform: scale(1.025); filter: brightness(1.25); }
+    }
+    .subtitle { margin-top: 8px; letter-spacing: .55em; font-size: 14px; color: var(--cyan); opacity: .85; text-transform: uppercase; }
+
+    .press-key {
+      margin-top: 64px; font-size: 20px; letter-spacing: .3em; color: #fff;
+      animation: blink 1.4s steps(2, start) infinite;
+      text-shadow: 0 0 12px var(--cyan);
+    }
+    @keyframes blink { 0%,60% { opacity: 1; } 61%,100% { opacity: .15; } }
+
+    .hiscore { margin-top: 26px; font-size: 13px; letter-spacing: .2em; color: var(--gold); text-shadow: 0 0 10px rgba(255,210,74,.7); }
+
+    .keybind-row { margin-top: 30px; display: flex; gap: 14px; align-items: center; font-size: 12px; letter-spacing: .15em; }
+    .keybind-row .opt {
+      padding: 8px 18px; border: 1px solid rgba(0,240,255,.35); border-radius: 4px;
+      cursor: pointer; color: #9fdcff; transition: all .2s;
+    }
+    .keybind-row .opt.active {
+      border-color: var(--cyan); color: #fff; background: rgba(0,240,255,.12);
+      box-shadow: 0 0 14px rgba(0,240,255,.45), inset 0 0 10px rgba(0,240,255,.2);
+    }
+
+    /* ---------- song select ---------- */
+    .select-header { font-size: 26px; letter-spacing: .4em; margin-bottom: 44px; color: #fff; text-shadow: 0 0 14px var(--cyan); }
+    .song-list { display: flex; gap: 26px; }
+    .song-card {
+      width: 240px; padding: 26px 22px; border: 1px solid rgba(0,240,255,.25); border-radius: 8px;
+      background: linear-gradient(160deg, rgba(0,240,255,.06), rgba(138,43,255,.08));
+      cursor: pointer; text-align: center; position: relative;
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+    .song-card:hover, .song-card.focused {
+      transform: translateY(-8px) scale(1.04);
+      border-color: var(--song-color, var(--cyan));
+      box-shadow: 0 0 26px var(--song-glow, rgba(0,240,255,.5)), inset 0 0 18px rgba(255,255,255,.05);
+    }
+    .song-card h3 { font-size: 19px; letter-spacing: .12em; color: #fff; margin-bottom: 10px; text-shadow: 0 0 10px var(--song-color, var(--cyan)); }
+    .song-card .bpm { font-size: 30px; font-weight: 700; color: var(--song-color, var(--cyan)); text-shadow: 0 0 14px var(--song-color, var(--cyan)); }
+    .song-card .bpm small { font-size: 12px; letter-spacing: .2em; opacity: .8; }
+    .song-card .diff { margin-top: 12px; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; opacity: .9; }
+    .song-card .best { margin-top: 14px; font-size: 11px; color: var(--gold); letter-spacing: .1em; }
+    .hint { margin-top: 46px; font-size: 12px; letter-spacing: .25em; opacity: .55; }
+
+    /* ---------- in-game HUD ---------- */
+    #hud { position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity .4s; }
+    #hud.visible { opacity: 1; }
+    #score-box { position: absolute; top: 26px; right: 36px; text-align: right; }
+    #score-val { font-size: 38px; font-weight: 700; color: #fff; letter-spacing: .06em; text-shadow: 0 0 14px var(--cyan); font-variant-numeric: tabular-nums; }
+    #score-label { font-size: 11px; letter-spacing: .5em; color: var(--cyan); opacity: .8; }
+    #song-name-hud { position: absolute; top: 26px; left: 36px; font-size: 13px; letter-spacing: .3em; color: #9fdcff; opacity: .75; }
+    #fever-banner {
+      position: absolute; top: 76px; left: 50%; transform: translateX(-50%);
+      font-size: 22px; font-weight: 900; letter-spacing: .5em; color: var(--gold);
+      text-shadow: 0 0 18px var(--gold), 0 0 50px #ff7b00; opacity: 0; transition: opacity .3s;
+    }
+    #fever-banner.on { opacity: 1; animation: feverShake .12s linear infinite alternate; }
+    @keyframes feverShake { from { transform: translateX(calc(-50% - 2px)); } to { transform: translateX(calc(-50% + 2px)); } }
+
+    /* ---------- countdown / fail ---------- */
+    #countdown {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      z-index: 9; pointer-events: none; font-size: 120px; font-weight: 900; color: #fff;
+      text-shadow: 0 0 30px var(--cyan); opacity: 0;
+    }
+    #fail-overlay {
+      position: fixed; inset: 0; z-index: 11; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle, rgba(255,0,60,.12), rgba(0,0,0,.82));
+      opacity: 0; pointer-events: none; transition: opacity 1.6s ease;
+    }
+    #fail-overlay.visible { opacity: 1; pointer-events: auto; }
+    #fail-overlay .fail-text {
+      font-size: 72px; font-weight: 900; letter-spacing: .3em; color: #ff2050;
+      text-shadow: 0 0 20px #ff2050, 0 0 60px #800; animation: failFlicker .8s steps(3) infinite;
+    }
+    @keyframes failFlicker { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
+
+    /* ---------- results ---------- */
+    #results-screen { background: rgba(2,1,8,.78); backdrop-filter: blur(6px); }
+    .grade-big {
+      font-size: 150px; font-weight: 900; line-height: 1;
+      background: linear-gradient(180deg, #fff, var(--cyan));
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      filter: drop-shadow(0 0 26px var(--cyan));
+      opacity: 0; transform: scale(2.4); transition: all .55s cubic-bezier(.2,1.6,.3,1);
+    }
+    .grade-big.shown { opacity: 1; transform: scale(1); }
+    .result-rows { margin-top: 36px; min-width: 360px; }
+    .result-row {
+      display: flex; justify-content: space-between; padding: 7px 4px; font-size: 16px; letter-spacing: .15em;
+      opacity: 0; transform: translateX(-26px); transition: all .4s ease;
+    }
+    .result-row.shown { opacity: 1; transform: translateX(0); }
+    .result-row .k { color: #9fdcff; }
+    .result-row .v { color: #fff; font-variant-numeric: tabular-nums; }
+    .result-row.r-marv .v { color: var(--gold); text-shadow: 0 0 8px var(--gold); }
+    .result-row.r-perf .v { color: var(--cyan); text-shadow: 0 0 8px var(--cyan); }
+    .result-row.r-great .v { color: #7bff9e; }
+    .result-row.r-miss .v { color: #ff5470; }
+    .new-record { margin-top: 18px; font-size: 14px; letter-spacing: .35em; color: var(--gold); text-shadow: 0 0 14px var(--gold); opacity: 0; transition: opacity .5s; }
+    .new-record.shown { opacity: 1; animation: blink 1s steps(2,start) infinite; }
+
+    /* ---------- vignette / scanline accents done in WebGL; CSS border glow ---------- */
+    #frame-glow { position: fixed; inset: 0; z-index: 4; pointer-events: none;
+      box-shadow: inset 0 0 120px rgba(0, 20, 60, .55); }
+
+    #boot-error { position: fixed; inset: 0; display:none; align-items:center; justify-content:center; color:#ff5470; z-index: 99; font-size: 14px; letter-spacing:.1em; text-align:center; padding: 40px;}
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="frame-glow"></div>
+  <div id="boot-error"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

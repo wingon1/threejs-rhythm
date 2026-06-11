@@ -1,0 +1,18 @@
+{
+  "name": "neon-rush",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "NEON RUSH — audio-reactive cyberpunk rhythm game. 100% procedural: zero external assets.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.165.0"
+  },
+  "devDependencies": {
+    "vite": "^5.3.1"
+  }
+}
